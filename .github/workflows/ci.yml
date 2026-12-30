@@ -6,14 +6,25 @@ on:
   pull_request:
 
 jobs:
-  test:
+  test-and-tflite-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install test dependencies
-        run: pip install pytest fastapi httpx python-multipart
-      - name: Run preprocessing, artifact & API tests
+      - name: Install lightweight TFLite & FastAPI test dependencies
+        run: pip install pytest fastapi uvicorn httpx python-multipart numpy scikit-learn pypdf ai-edge-litert
+      - name: Run preprocessing, artifact & API unit tests
         run: python -m pytest tests/test_classifier.py -v
+      - name: Live TFLite CLI & FastAPI Inference Smoke Test
+        run: |
+          python predict.py --text "Invoice 4021 Account Summary Total Amount Due 4500 USD Net 30 Payment Terms" --json > /tmp/pred.json
+          cat /tmp/pred.json
+          python -c "import json; d=json.load(open('/tmp/pred.json')); assert d['label'] and d['confidence'] > 0; print('LIVE TFLITE CLI PASS:', d['label'], d['confidence'])"
+          uvicorn api:app --host 127.0.0.1 --port 8766 &
+          API_PID=$!
+          sleep 2
+          curl -fsS http://127.0.0.1:8766/health | grep -q '"status":"healthy"'
+          curl -fsS -X POST http://127.0.0.1:8766/classify -H "Content-Type: application/json" -d '{"text":"Invoice 4021 Total Amount Due 4500 USD payment receipt","top_k":3}' | grep -q '"label":'
+          kill $API_PID || true
