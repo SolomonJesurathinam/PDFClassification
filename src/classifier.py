@@ -60,8 +60,13 @@ class DocumentClassifier:
 
     def _load_vectorizer(self):
         if self._vectorizer is None:
-            with (self.models_dir / "tfidf_vectorizer.pkl").open("rb") as f:
-                self._vectorizer = pickle.load(f)
+            vec_path = self.models_dir / "tfidf_vectorizer.pkl"
+            try:
+                import joblib
+                self._vectorizer = joblib.load(vec_path)
+            except Exception:
+                with vec_path.open("rb") as f:
+                    self._vectorizer = pickle.load(f)
         return self._vectorizer
 
     def _load_runtime(self):
